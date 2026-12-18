@@ -1,8 +1,10 @@
 from typing import Literal
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from app.services.rag import ask_question
+
 from app.database.postgres import BackendError
+from app.services.rag import ask_question
 
 router = APIRouter()
 
@@ -16,6 +18,10 @@ class ChatRequest(BaseModel):
 class Source(BaseModel):
     type: Literal["pdf", "transcript"]
     doc_id: str
+    doc_name: str | None = None
+    chunk_text: str
+    similarity: float
+    reranker_score: float
     page_no: int | None = None
     start_time: float | None = None
     end_time: float | None = None
@@ -25,6 +31,8 @@ class ChatResponse(BaseModel):
     answer: str
     sources: list[Source]
     grounded: bool
+    retrieved_chunks: list[Source] | None = None
+    mapping_warnings: list[str] | None = None
 
 
 @router.post("/api/chat", response_model=ChatResponse, response_model_exclude_none=True)
