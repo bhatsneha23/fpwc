@@ -1,5 +1,6 @@
 from os import getenv
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
@@ -16,11 +17,14 @@ TOP_K_PDF = int(getenv("TOP_K_PDF", "10"))
 TOP_K_TRANSCRIPT = int(getenv("TOP_K_TRANSCRIPT", "10"))
 FINAL_TOP_K = int(getenv("FINAL_TOP_K", "5"))
 CHUNK_INDEX_BASE = int(getenv("CHUNK_INDEX_BASE", "1"))
-SOURCE_ROOT = getenv("SOURCE_ROOT")
+SOURCE_ROOT = getenv("SOURCE_ROOT") or Path(__file__).resolve().parents[1] / "sources"
 TEXT_COLUMNS = {k: getenv(k.upper() + "_TEXT_COLUMN") for k in ("pdf", "transcript")}
 if EMBEDDING_MODEL != BGE or CHUNK_INDEX_BASE not in (0, 1):
     raise ValueError("Check embedding model and chunk index base")
-if not (0 <= SIMILARITY_THRESHOLD <= 1 and 0 < LLM_TIMEOUT <= 900
-        and 0 <= LLM_TEMPERATURE <= 2
-        and all(1 <= k <= 100 for k in (TOP_K_PDF, TOP_K_TRANSCRIPT, FINAL_TOP_K))):
+if not (
+    0 <= SIMILARITY_THRESHOLD <= 1
+    and 0 < LLM_TIMEOUT <= 900
+    and 0 <= LLM_TEMPERATURE <= 2
+    and all(1 <= k <= 100 for k in (TOP_K_PDF, TOP_K_TRANSCRIPT, FINAL_TOP_K))
+):
     raise ValueError("Invalid retrieval or generation settings")
