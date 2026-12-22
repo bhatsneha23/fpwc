@@ -31,6 +31,7 @@ class ChatResponse(BaseModel):
     answer: str
     sources: list[Source]
     grounded: bool
+    partial: bool | None = None
     retrieved_chunks: list[Source] | None = None
     mapping_warnings: list[str] | None = None
 

@@ -21,7 +21,8 @@ def validate(question, context, claims):
     if not claims:
         return abstain("Qwen returned no claims")
     sentences, sources = [], []
-    for claim in claims:
+    candidates = []
+    for index, claim in enumerate(claims, 1):
         if not 1 <= claim.id <= len(context):
             return abstain("invalid passage ID")
         passage = context[claim.id - 1]
@@ -32,15 +33,30 @@ def validate(question, context, claims):
         if quote and quote not in passage["text"] and quote.endswith("."):
             quote = quote[:-1].rstrip()
         if not sentence or not quote or quote not in passage["text"]:
-            return abstain("quote mismatch or empty explanation")
-        claim.quote = quote
+            log.info("Claim %d rejected: quote mismatch or empty explanation", index)
+            continue
+
         numbers = r"[-+]?\d+(?:\.\d+)?"
         if set(re.findall(numbers, sentence)) - set(re.findall(numbers, quote)):
-            return abstain("number missing from quote")
+            log.info("Claim %d rejected: number missing from quote", index)
+            continue
+        candidates.append((index, claim.model_copy(update={"quote": quote, "explanation": sentence})))
+    if not candidates:
+        return abstain("no claims passed citation checks")
+    verdict = verify_claims(question, [claim for _, claim in candidates], context)
+    for (index, claim), accepted in zip(candidates, verdict.supported, strict=True):
+        log.info("Claim %d | passage %d | supported %s", index, claim.id, accepted)
+        if not accepted:
+            continue
+        sentence = claim.explanation
+        passage = context[claim.id - 1]
         if sentence not in sentences:
             sentences.append(sentence)
         if passage["source"] not in sources:
             sources.append(passage["source"])
-    if not verify_claims(question, claims, context):
-        return abstain("Qwen rejected the explanation")
-    return dict(answer=" ".join(sentences), sources=sources, grounded=True)
+    if not sentences:
+        return abstain("Qwen rejected all explanations")
+    result = dict(answer=" ".join(sentences), sources=sources, grounded=True)
+    if not verdict.complete or not all(verdict.supported) or len(candidates) != len(claims):
+        result["partial"] = True
+    return result

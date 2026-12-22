@@ -21,7 +21,11 @@ def reply(content, status=200, reason="stop"):
     "first", [reply("", 400), reply("some prose"), reply('{"claims":[]}', reason="length"), reply("")]
 )
 def test_json_retry_preserves_evidence_and_verification(models, first):
-    models.side_effect = [first, reply(json.dumps({"claims": [claim]})), reply('{"supported":false}')]
+    models.side_effect = [
+        first,
+        reply(json.dumps({"claims": [claim]})),
+        reply('{"supported":[false],"complete":false}'),
+    ]
     claims = llm.generate_answer("What is force?", context)
     assert not validate("What is force?", context, claims)["grounded"]
     a, b, c = [call.kwargs["json"] for call in models.call_args_list]
@@ -31,7 +35,7 @@ def test_json_retry_preserves_evidence_and_verification(models, first):
 
 
 def test_verification_rejects_string_boolean(models):
-    models.return_value = reply('{"supported":"true"}')
+    models.return_value = reply('{"supported":["true"],"complete":true}')
     with pytest.raises(BackendError, match="verification.*bool_type"):
         validate("What is force?", context, [llm.Claim(**claim)])
     assert models.call_count == 2
@@ -50,3 +54,26 @@ def test_retry_keeps_claim_constraints(models):
     with pytest.raises(BackendError, match=r"generation.*claims.0.id"):
         llm.generate_answer("What is force?", context)
     assert models.call_count == 2
+
+
+def test_partial_answer_keeps_only_supported_citation(models):
+    other = {"id": 2, "text": "The object moves.", "source": {"type": "transcript"}}
+    bad = llm.Claim(id=2, quote=other["text"], explanation="The object is accelerating.")
+    models.return_value = reply('{"supported":[true,false],"complete":false}')
+    result = validate("Define force with an example", context + [other], [llm.Claim(**claim), bad])
+    assert result == dict(
+        answer=claim["explanation"], grounded=True, partial=True, sources=[context[0]["source"]]
+    )
+    assert models.call_count == 1
+
+
+def test_missing_example_marked_partial(models):
+    models.return_value = reply('{"supported":[true],"complete":false}')
+    result = validate("Define force with an example", context, [llm.Claim(**claim)])
+    assert result["partial"] and result["grounded"]
+
+
+def test_verdict_count_must_match_claims(models):
+    models.return_value = reply('{"supported":[true],"complete":true}')
+    with pytest.raises(BackendError, match="number of decisions"):
+        validate("What is force?", context, [llm.Claim(**claim)] * 2)

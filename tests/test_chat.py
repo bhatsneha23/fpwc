@@ -40,7 +40,9 @@ def respond(post, quotes, supported=True, explanation=None):
 
     def reply(url, json, timeout):
         data = (
-            {"claims": claims} if "claims" in json["format"]["properties"] else {"supported": supported}
+            {"claims": claims}
+            if "claims" in json["format"]["properties"]
+            else {"supported": [supported] * len(claims), "complete": supported}
         )
         return Mock(status_code=200, json=lambda: {"message": {"content": dumps(data)}})
 

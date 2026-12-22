@@ -38,6 +38,8 @@ def chat(session):
             print(f"Chat unavailable. {exc}")
             continue
         print("\nTutor >", result["answer"])
+        if result.get("partial"):
+            print("Partial answer. I could verify only part of the requested information.")
         for source in result["sources"]:
             name = source.get("doc_name") or source["doc_id"]
             if source["type"] == "pdf":

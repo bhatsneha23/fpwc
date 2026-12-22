@@ -91,7 +91,7 @@ POST /api/chat accepts JSON such as
 ```json
 {"session_id":"SESSION001","question":"What is force?"}
 ```
-The response retains `answer`, `grounded` and `sources` (only cited passages). When evidence is available, `retrieved_chunks` lists the selected passages in reranker order, including uncited ones. Each contains type, doc_id, doc_name when available, page_no or start_time/end_time, chunk_text, similarity and reranker_score. Optional mapping_warnings list excluded rows without exposing paths.
+The response retains `answer`, `grounded` and `sources` (only cited passages). A partial answer carries `partial: true` when claims were filtered or the verifier reports missing coverage. Each claim is checked against its own passage in one batched review. Run `python chatbot.py --debug` for individual decisions and stage timings. When evidence is available, `retrieved_chunks` lists the selected passages in reranker order, including uncited ones. Each contains type, doc_id, doc_name when available, page_no or start_time/end_time, chunk_text, similarity and reranker_score. Optional mapping_warnings list excluded rows without exposing paths.
 
 Verify PDF-only, transcript-only and combined questions against the originals. Repeat with another authorized session. Unsupported questions and absent sessions should yield HTTP 200 with grounded false and empty sources. Check /docs for the schema. Invalid input returns 422, a failed upstream response 502, unavailable dependencies 503, and Ollama timeout 504.
 
