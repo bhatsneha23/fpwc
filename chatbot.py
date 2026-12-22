@@ -1,6 +1,7 @@
 """Interactive study chat. No web server is required."""
 
 import argparse
+import logging
 from os import getenv
 from time import perf_counter
 
@@ -52,7 +53,15 @@ def chat(session):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", default=getenv("CHAT_SESSION_ID"))
+    parser.add_argument(
+        "--debug", action="store_true", help="Show stage timings, scores and abstention reasons"
+    )
     args = parser.parse_args()
+    if args.debug:
+        logger = logging.getLogger("study_chat")
+        logger.setLevel(logging.INFO)
+        logger.addHandler(logging.StreamHandler())
+        logger.propagate = False
     try:
         session = (args.session or input("Session ID > ")).strip()
         if not session:

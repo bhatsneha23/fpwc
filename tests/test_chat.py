@@ -259,3 +259,30 @@ def test_all_rows_unverified(monkeypatch, models):
     assert "chunk_index=47" in result.pop("mapping_warnings")[0]
     assert result == rag.abstain()
     models.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ["empty", "mismatch", "rejected"])
+def test_verbatim_definition_after_abstention(monkeypatch, models, caplog, mode):
+    sentence = "A force is just a push or a pull and will denote the force with a capital F."
+    row = dict(video, text="We'll begin with the definition of force. " + sentence)
+    monkeypatch.setattr(rag, "retrieve", lambda *_: [row])
+    quotes = {"empty": [], "mismatch": ["A force is a push."], "rejected": [sentence]}
+    respond(models, quotes[mode], supported=False, explanation="A force is heat.")
+    with caplog.at_level("INFO", logger="study_chat"):
+        result = rag.ask_question("what is force?", "A")
+    assert result["grounded"] and result["answer"] == sentence
+    assert result["sources"] == result["retrieved_chunks"]
+    assert "Generation" in caplog.text and "Validation" in caplog.text
+    assert sentence not in caplog.text
+    respond(models, [])
+    assert not rag.ask_question("What is photosynthesis?", "A")["grounded"]
+
+
+def test_fragment_punctuation_still_requires_verification(monkeypatch, models):
+    row = dict(video, text="A force is just a push or a pull and has a direction.")
+    monkeypatch.setattr(rag, "retrieve", lambda *_: [row])
+    respond(models, ["A force is just a push or a pull."], supported=False)
+    assert not rag.ask_question("What is force?", "A")["grounded"]
+    assert models.call_count == 2
+    prompt = models.call_args.kwargs["json"]["messages"][1]["content"]
+    assert json.loads(prompt)["claims"][0]["quote"] == "A force is just a push or a pull"
