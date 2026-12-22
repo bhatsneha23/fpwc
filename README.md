@@ -1,8 +1,53 @@
 # Study materials chat
 
-FastAPI reads existing pgvector rows in a read-only repeatable-read transaction. It embeds each question with normalized BAAI/bge-small-en-v1.5, checks 384 finite dimensions, searches each table by cosine similarity (default minimum 0.5, ten per table), resolves text and reranks the combined list with BAAI/bge-reranker-base (five results). The reranker selects up to five distinct passages globally, breaking score ties by similarity. Qwen receives passage text, type and ID. Each proposed explanation must cite a verbatim quote. The server checks the ID, quote and numbers, then asks Qwen in a separate call to verify every claim against its passage. Unsupported answers abstain. This review can still make mistakes. No ingestion, migration or model pull is performed.
+FastAPI reads existing pgvector rows in a read-only repeatable-read transaction. It embeds each question with normalized BAAI/bge-small-en-v1.5, checks 384 finite dimensions, searches each table by cosine similarity (default minimum 0.5, ten per table), resolves text and reranks the combined list with BAAI/bge-reranker-base (five results). The reranker selects up to five distinct passages globally, breaking score ties by similarity. Qwen receives passage text, type and ID. Each proposed explanation must cite a verbatim quote. The server checks the ID, quote and numbers, then asks Qwen in a separate call to verify every claim against its passage. Unsupported answers abstain. This review can still make mistakes. Chat requests never perform migration, ingestion or model pulls.
 
-## Windows PowerShell
+## Terminal chat using the December 22 backup
+
+Use a fresh database on PostgreSQL 18 with pgvector installed. Keep the original backup private and unchanged. Only restore archives you trust. The following PowerShell commands assume PostgreSQL tools on PATH, a local server on port 5433 and a user with database creation and extension privileges. Adjust the connection settings and backup path. Stop if a command fails.
+
+```powershell
+py -3.11 -m venv .venv
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install -r requirements.txt
+$env:PGHOST = "localhost"
+$env:PGPORT = "5433"
+$env:PGUSER = "postgres"
+createdb study_chat_copy
+if ($LASTEXITCODE) { throw "Use a fresh database name" }
+pg_restore --no-owner --no-privileges --exit-on-error --single-transaction -d study_chat_copy "$HOME\Downloads\embedding_db_2026-12-22.backup"
+if ($LASTEXITCODE) { throw "Restore failed" }
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+```
+
+Set DATABASE_URL to the **new copy**, for example `postgresql://postgres:ENCODED_PASSWORD@localhost:5433/study_chat_copy`. An existing environment variable overrides .env. Set both PDF_TEXT_COLUMN and TRANSCRIPT_TEXT_COLUMN to `chunk_text`. To find the session UUID, run the following.
+
+```powershell
+psql -d study_chat_copy -c "SELECT doc_id, doc_name, session_id FROM public.documents ORDER BY doc_id"
+$sid = Read-Host "Session UUID shared by documents 1 and 2"
+& $py -m app.migrate --session $sid
+if ($LASTEXITCODE) { throw "Dry run failed" }
+& $py -m app.migrate --session $sid --apply
+if ($LASTEXITCODE) { throw "Correction failed" }
+& $py -m app.check --session $sid
+if ($LASTEXITCODE) { throw "Audit failed" }
+pg_dump -Fc -d study_chat_copy -f "$HOME\Downloads\study_chat_corrected.backup"
+ollama list
+& $py chatbot.py --session $sid
+```
+
+Start Ollama separately with `ollama serve` if necessary. The local installation needs qwen3.5:4b. The BGE models load on the first question. Try “What is force?” and “What is photosynthesis?” to check citations and abstention. Enter /exit to finish. Subsequent runs only need `python chatbot.py` in the activated environment. It prompts for the session unless CHAT_SESSION_ID or --session is supplied. Each question is independent. Chat connections are read-only. No Django or FastAPI process is needed.
+
+### Migration checks and rollback
+
+The migration is specific to this dump. It temporarily locks the three tables and requires permission to alter pdf_embeddings. The default run performs the whole transaction and rolls back. Only --apply commits. Do not execute migrations/fill_text.sql separately. It depends on the verified temporary table created by app.migrate.
+
+* Document 1 gets a new chunk_text column on its PDF table. All 160 indexes, page numbers, models, ordered vector fingerprint and reconstructed windows must match the inspected inputs. Extraction was tested with PyMuPDF 1.28.2. The dump has no original PDF text, so exact wording at ingestion cannot be independently proven from vectors.
+* Document 2 gets the text and original chunk IDs of document 3 only when all 47 pairs match on vector, index, model and both endpoints (1 ms tolerance). Document 3 stays unassigned and outside retrieval. The 42-segment JSON is not used for these rows.
+* The migration rejects conflicting non-null values and rolls back on failure. A repeat run should fill zero rows. Expect 160/160 PDF and 47/47 transcript rows from app.check. For rollback after commit, switch DATABASE_URL back to the untouched database and revert the text column settings, or restore the original backup into another fresh database. Never commit dumps or .env.
+
+## Optional FastAPI service on Windows
 
 Extract the ZIP into a new directory and open PowerShell there. Use Python 3.11 or 3.12.
 
