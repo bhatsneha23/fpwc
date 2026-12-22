@@ -1,0 +1,10 @@
+{
+  "folders": [{ "name": "fpwc-updated", "path": "fpwc-updated" }],
+  "settings": {
+    "explorer.compactFolders": false,
+    "files.exclude": {
+      "**/__pycache__": true,
+      "**/.pytest_cache": true
+    }
+  }
+}
