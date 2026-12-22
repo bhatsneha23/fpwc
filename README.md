@@ -1,8 +1,22 @@
 # Study materials chat
 
-Open **[fpwc-updated](fpwc-updated/)** for the complete chatbot source and a file-by-file guide. From this repository root, run `code study-chat.code-workspace` to view just the project in VS Code. Existing users can keep using `python chatbot.py --debug` and their current .env. The root launcher and app package forward to the same implementation. Run the setup commands below from the repository root.
-
 FastAPI reads existing pgvector rows in a read-only repeatable-read transaction. It embeds each question with normalized BAAI/bge-small-en-v1.5, checks 384 finite dimensions, searches each table by cosine similarity (default minimum 0.5, ten per table), resolves text and reranks the combined list with BAAI/bge-reranker-base (five results). The reranker selects up to five distinct passages globally, breaking score ties by similarity. Qwen receives passage text, type and ID. Each proposed explanation must cite a verbatim quote. The server checks the ID, quote and numbers, then asks Qwen in a separate call to verify every claim against its passage. Unsupported answers abstain. This review can still make mistakes. Chat requests never perform migration, ingestion or model pulls.
+
+Open this repository folder directly in VS Code with `code .`. Keep your private `.env` beside `chatbot.py`. Run `python chatbot.py --debug` from this folder after setup.
+
+## Follow a question through the code
+
+| Step | File | Role |
+|---|---|---|
+| 1 | [chatbot.py](chatbot.py) | Reads your question and displays the answer and citations |
+| 2 | [config.py](app/config.py) | Loads session, database and model settings |
+| 3 | [rag.py](app/services/rag.py) | Coordinates retrieval, generation and validation |
+| 4 | [embeddings.py](app/services/embeddings.py) | Encodes the question with BGE |
+| 5 | [postgres.py](app/database/postgres.py) and [retrieval.py](app/services/retrieval.py) | Search the session's PDF and video embeddings |
+| 6 | [source_text.py](app/services/source_text.py) | Resolves chunk text and source locations |
+| 7 | [reranker.py](app/services/reranker.py) | Selects up to five passages across both sources |
+| 8 | [system_prompt.py](app/prompts/system_prompt.py) and [llm.py](app/services/llm.py) | Send the passages to Qwen through Ollama |
+| 9 | [answer_validator.py](app/services/answer_validator.py) | Checks each claim and keeps its evidence |
 
 ## Terminal chat using the December 22 backup
 
@@ -19,7 +33,7 @@ createdb study_chat_copy
 if ($LASTEXITCODE) { throw "Use a fresh database name" }
 pg_restore --no-owner --no-privileges --exit-on-error --single-transaction -d study_chat_copy "$HOME\Downloads\embedding_db_2026-12-22.backup"
 if ($LASTEXITCODE) { throw "Restore failed" }
-if (!(Test-Path .env)) { Copy-Item fpwc-updated/.env.example .env }
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ```
 
@@ -43,7 +57,7 @@ Start Ollama separately with `ollama serve` if necessary. The local installation
 
 ### Migration checks and rollback
 
-The migration is specific to this dump. It temporarily locks the three tables and requires permission to alter pdf_embeddings. The default run performs the whole transaction and rolls back. Only --apply commits. Do not execute fpwc-updated/migrations/fill_text.sql separately. It depends on the verified temporary table created by app.migrate.
+The migration is specific to this dump. It temporarily locks the three tables and requires permission to alter pdf_embeddings. The default run performs the whole transaction and rolls back. Only --apply commits. Do not execute migrations/fill_text.sql separately. It depends on the verified temporary table created by app.migrate.
 
 * Document 1 gets a new chunk_text column on its PDF table. All 160 indexes, page numbers, models, ordered vector fingerprint and reconstructed windows must match the inspected inputs. Extraction was tested with PyMuPDF 1.28.2. The dump has no original PDF text, so exact wording at ingestion cannot be independently proven from vectors.
 * Document 2 gets the text and original chunk IDs of document 3 only when all 47 pairs match on vector, index, model and both endpoints (1 ms tolerance). Document 3 stays unassigned and outside retrieval. The 42-segment JSON is not used for these rows.
@@ -56,7 +70,7 @@ Extract the ZIP into a new directory and open PowerShell there. Use Python 3.11 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-if (!(Test-Path .env)) { Copy-Item fpwc-updated/.env.example .env }
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ollama list
 .\.venv\Scripts\python.exe -m app.check
@@ -73,7 +87,7 @@ Run app.check to see visible column names and types and confirm the installed Ol
 * documents needs doc_id and session_id, plus doc_name for named citations. Each embedding table needs doc_id, chunk_index and embedding (vector(384) preferred). PDF requires page_no, transcript requires start_time and end_time (seconds or intervals). File reconstruction requires locations. An unconstrained vector column must contain only compatible dimensions. If emb_model exists, its value must match the configured BGE identifier. When embedding rows carry session_id it must agree with documents. Otherwise ambiguous document IDs across sessions are excluded.
 * If an embedding table stores original chunk text directly, set PDF_TEXT_COLUMN or TRANSCRIPT_TEXT_COLUMN to its confirmed plain text column name. Each setting applies independently. Never select a vector or metadata column as evidence.
 * Otherwise documents.source_path must locate the original .pdf or .json under SOURCE_ROOT. SOURCE_ROOT defaults to the bundled sources directory. Relative paths resolve under it. JSON accepts a top-level array or a chunks array of objects with text, start and end in seconds. The inherited reader cleans whitespace and sound tags, preserves transcript indices across empty segments and uses one-based PDF pages, 60-word windows with 20-word overlap and a minimum 30-word trailing window on long pages. CHUNK_INDEX_BASE defaults to 1. Set 0 only if verified. Confirm that ingestion used the same order and segmentation against known chunks. The supplied files yield 160 PDF windows and 42 transcript segments. Transcript indexes must also match a unique start/end pair within 1 ms. No offset is inferred. Check the original ingestion files if the database contains additional rows. Changed text on the same page can escape detection. Scanned PDFs need existing extracted text. If text lives in separate tables or paths point to video files, the mapping needs adaptation before use.
-* See fpwc-updated/.env.example for retrieval limits, Ollama URL, model, temperature, read timeout in seconds and reranker. Restart after changes. Keep EMBEDDING_MODEL fixed for this index.
+* See .env.example for retrieval limits, Ollama URL, model, temperature, read timeout in seconds and reranker. Restart after changes. Keep EMBEDDING_MODEL fixed for this index.
 
 ## API and live checks
 

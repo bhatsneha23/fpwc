@@ -3,9 +3,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-PROJECT = Path(__file__).resolve().parents[1]
-# Existing checkouts keep their private configuration beside the root launcher.
-load_dotenv(PROJECT / ".env" if (PROJECT / ".env").is_file() else PROJECT.parent / ".env")
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 DATABASE_URL = getenv("DATABASE_URL")
 OLLAMA_BASE_URL = getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
 OLLAMA_MODEL = getenv("OLLAMA_MODEL", "qwen3.5:4b")
