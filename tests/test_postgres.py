@@ -1,12 +1,14 @@
 """Optional isolated PostgreSQL fixture. Never connects to DATABASE_URL."""
 
 import tempfile
+from uuid import uuid4
 from pathlib import Path
 
 import psycopg
 import pytest
 
 from app import check, config
+from chatbot_service import get_chatbot_response
 from app.services.retrieval import retrieve
 from app.services.source_text import load_transcript_chunks
 from tests.test_chat import body, client, pdf, respond, video
@@ -50,6 +52,16 @@ def test_pgvector(monkeypatch, models, capsys):
             assert [s["doc_name"] for s in sources] == ["book", "lecture"]
             assert sources[0]["page_no"] == 1
             assert sources[1]["start_time"] == 4 and sources[1]["end_time"] == 9
+            # Call the public service against the same isolated vector database.
+            session = uuid4()
+            with psycopg.connect(url) as conn:
+                conn.execute("UPDATE documents SET session_id = %s WHERE session_id = 'A'", (str(session),))
+            result = get_chatbot_response(body["question"], session)
+            assert result["grounded"] and result["sources"] == sources
+            models.reset_mock()
+            missing = get_chatbot_response(body["question"], str(uuid4()))
+            assert not missing["grounded"] and missing["sources"] == []
+            models.assert_not_called()
             # A separate session simulates extra embedding rows without changing the files.
             root = Path(__file__).resolve().parents[1] / "sources"
             monkeypatch.setattr(config, "SOURCE_ROOT", root)

@@ -120,6 +120,39 @@ Place PDF and transcript JSON files under `sources/`, or set `SOURCE_ROOT` to an
 
 The included files produce 160 PDF references and 42 transcript segments.
 
+## Call the chatbot from Python or Django
+
+Keep `chatbot_service.py` alongside the existing `app/` package on the Python import path.
+Install the project requirements and configure the embedding database and Ollama before
+importing the service. For the repaired database, set both `PDF_TEXT_COLUMN` and
+`TRANSCRIPT_TEXT_COLUMN` to `chunk_text`. Check that `DATABASE_URL` points to the
+embedding database if Django already uses that variable. No FastAPI process is needed.
+
+**Authorize the student for the lecture in Django first.** Pass the learning session
+UUID from the authorized lecture. The function does not authenticate students or
+read the terminal's default session. This synchronous call can take several seconds.
+
+```python
+from chatbot_service import BackendError, get_chatbot_response
+
+# Local smoke test using the sample lecture. Replace this UUID for other lectures.
+result = get_chatbot_response(
+    question="What is force?",
+    session_id="11111111-1111-4111-8111-111111111111",
+)
+print(result["answer"])
+print(result["sources"])
+```
+
+- Pass a question of 1–2000 characters after trimming and a UUID object or UUID string.
+- Invalid inputs raise `ValueError`. Map these to HTTP 400.
+- Operational failures raise `BackendError`. Use `exc.status` and a generic public message.
+- A successful call returns a dictionary. Show `answer` and the cited `sources`.
+  Check `result.get("partial", False)` for incomplete coverage. A response with
+  `grounded=False` is an abstention, including when the session has no matching evidence.
+- Return only fields the student needs. Keep `retrieved_chunks`, `mapping_warnings`
+  and internal scores server-side unless explicitly needed and authorized.
+
 ## Using the terminal chat
 
 Verify the database and session, then start chat:
@@ -314,6 +347,7 @@ The test creates an isolated temporary pgvector database. It does not connect to
 
 | Path | Purpose |
 |---|---|
+| `chatbot_service.py` | Public Python function for website integration |
 | `chatbot.py` | Terminal chat client |
 | `app/main.py` | FastAPI application |
 | `app/routes/chat.py` | `/api/chat` endpoint |
